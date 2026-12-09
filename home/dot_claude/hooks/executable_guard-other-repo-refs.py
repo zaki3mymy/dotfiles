@@ -1,7 +1,5 @@
-#!/usr/bin/env -S uv run --quiet --script
-# /// script
-# requires-python = ">=3.12"
-# ///
+#!/usr/bin/env python3
+from __future__ import annotations
 """PreToolUse hook: 書き込み先とは別のリポジトリへの言及を止める。
 
 ブロックするときは exit 2 で理由を stderr に出す（Claude Code が Claude に伝える）。
