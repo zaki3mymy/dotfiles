@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-from __future__ import annotations
 """PreToolUse hook: 書き込み先とは別のリポジトリへの言及を止める。
 
 ブロックするときは exit 2 で理由を stderr に出す（Claude Code が Claude に伝える）。
@@ -10,6 +9,7 @@ import re
 import shlex
 import subprocess
 import sys
+from __future__ import annotations
 from pathlib import Path
 
 OWNERS = ("zaki3mymy",)
