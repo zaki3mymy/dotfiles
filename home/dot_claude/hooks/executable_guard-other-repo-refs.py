@@ -4,12 +4,13 @@
 ブロックするときは exit 2 で理由を stderr に出す（Claude Code が Claude に伝える）。
 """
 
+from __future__ import annotations
+
 import json
 import re
 import shlex
 import subprocess
 import sys
-from __future__ import annotations
 from pathlib import Path
 
 OWNERS = ("zaki3mymy",)
