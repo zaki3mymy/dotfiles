@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """PreToolUse hook: 書き込み先とは別のリポジトリへの言及を止める。
 
+owner を付けた形に加えて、ハイフンかアンダースコアを含む自分のリポジトリの名前は
+名前だけで書いても止める。
+
 ブロックするときは exit 2 で理由を stderr に出す（Claude Code が Claude に伝える）。
 """
 
@@ -11,6 +14,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 OWNERS = ("zaki3mymy",)
@@ -29,6 +33,14 @@ ADDRESS_RE = re.compile(
 HEREDOC_RE = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
 # 中身をファイルから読むオプション（PR の本文、コミットメッセージなど）
 FILE_OPTIONS = ("--input", "--body-file", "--file", "-F")
+# 値がそのまま公開される文章になるオプション（コミットメッセージ、PR のタイトルや本文など）
+PROSE_OPTIONS = ("-m", "--message", "--body", "-b", "--title", "-t")
+PROSE_FIELD_RE = re.compile(r"^(?:body|title|message|description)=", re.IGNORECASE)
+FIELD_OPTIONS = ("-f", "-F", "--field", "--raw-field")
+# リポジトリを管理するリポジトリでは、すべてのリポジトリの名前を書くのが仕事なので名前だけの検知をしない
+BARE_NAME_EXEMPT_REPOS = {"account-baseline"}
+REPO_CACHE = Path.home() / ".cache" / "claude-hooks" / "repo-names.json"
+REPO_CACHE_TTL_SECONDS = 24 * 60 * 60
 
 
 def main() -> int:
@@ -51,7 +63,8 @@ def main() -> int:
         f"書き込み先とは別のリポジトリへの言及があるので止めました: {names}\n"
         "公開リポジトリから非公開のリポジトリの情報が漏れないように、"
         "別のリポジトリの名前やリンクは書かないでください。"
-        "必要なら「アカウント側で設定する」のように、名前を出さずに書いてください。"
+        "必要なら「アカウント側で設定する」「SSM のパラメータから読む」のように、"
+        "このリポジトリから見えるインターフェースだけを書いてください。"
         "（ワークフローの uses: の行は許可しています）",
         file=sys.stderr,
     )
@@ -77,13 +90,16 @@ def _check_file_tool(tool: str, tool_input: dict) -> set[str]:
         new, old = tool_input.get("new_source", ""), ""
 
     # 既にある言及まで止めると、その近くを直すだけで書けなくなるので、増えた分だけ見る
-    return _added_refs(new, old, {repo})
+    return _added_refs(new, old, {repo}) | _added_bare_refs(new, old, repo)
 
 
 def _check_bash(command: str, cwd: str) -> set[str]:
-    allowed = {name for name in [_repo_name(Path(cwd))] if name}
+    repo = _repo_name(Path(cwd))
+    allowed = {name for name in [repo] if name}
     rest, bodies = _split_heredocs(command)
     texts = list(bodies)
+    # 名前だけの言及は、パスやコマンドの引数にも普通に出てくるので、公開される文章だけを見る
+    prose = list(bodies)
 
     try:
         tokens = shlex.split(rest)
@@ -98,9 +114,16 @@ def _check_bash(command: str, cwd: str) -> set[str]:
         texts.append(token)
         path = _option_file(tokens, i)
         if path is not None:
-            texts.append(_read(Path(cwd) / path))
+            content = _read(Path(cwd) / path)
+            texts.append(content)
+            prose.append(content)
+        elif _is_prose_value(tokens, i):
+            prose.append(token)
 
-    return _added_refs("\n".join(texts), "", allowed)
+    found = _added_refs("\n".join(texts), "", allowed)
+    if repo is not None:
+        found |= _added_bare_refs("\n".join(prose), "", repo)
+    return found
 
 
 def _added_refs(new: str, old: str, allowed: set[str]) -> set[str]:
@@ -110,6 +133,104 @@ def _added_refs(new: str, old: str, allowed: set[str]) -> set[str]:
         for name, count in _ref_counts(new).items()
         if name not in allowed and count > old_counts.get(name, 0)
     }
+
+
+def _added_bare_refs(new: str, old: str, repo: str) -> set[str]:
+    """owner を付けずに名前だけで書いた、別のリポジトリへの言及を見つける。
+
+    actions や dotfiles のような一般的な語は文章に普通に出てくるので、
+    ハイフンかアンダースコアを含む名前だけを対象にする。
+    """
+    if repo in BARE_NAME_EXEMPT_REPOS:
+        return set()
+    names = [n for n in _owned_repo_names() if n != repo and re.search(r"[-_]", n)]
+    found = set()
+    for name in names:
+        pattern = _bare_name_re(name)
+        if _count_outside_uses(pattern, new) > _count_outside_uses(pattern, old):
+            found.add(name)
+    return found
+
+
+def _bare_name_re(name: str) -> re.Pattern[str]:
+    # ハイフンの名前とアンダースコアの名前（Python のパッケージ名など）を同じものとして扱う
+    body = "[-_]".join(map(re.escape, re.split(r"[-_]", name)))
+    return re.compile(r"(?<![A-Za-z0-9_-])" + body + r"(?![A-Za-z0-9_-])", re.IGNORECASE)
+
+
+def _count_outside_uses(pattern: re.Pattern[str], text: str) -> int:
+    return sum(
+        len(pattern.findall(line)) for line in text.splitlines() if not USES_LINE_RE.match(line)
+    )
+
+
+def _owned_repo_names() -> list[str]:
+    """自分のリポジトリの名前を GitHub から取る。
+
+    フックは呼ばれるたびに走るので、一覧は 1 日キャッシュする。
+    取れなかったときは古いキャッシュを使い、それもなければ名前だけの検知をしない。
+    """
+    cached = _read_cache()
+    if cached is not None and time.time() - cached[0] < REPO_CACHE_TTL_SECONDS:
+        return cached[1]
+    names = _fetch_repo_names()
+    if names is None:
+        return cached[1] if cached is not None else []
+    try:
+        REPO_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        REPO_CACHE.write_text(json.dumps({"fetched_at": time.time(), "names": names}))
+    except OSError:
+        pass
+    return names
+
+
+def _read_cache() -> tuple[float, list[str]] | None:
+    try:
+        data = json.loads(REPO_CACHE.read_text())
+        return float(data["fetched_at"]), [str(n).lower() for n in data["names"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _fetch_repo_names() -> list[str] | None:
+    names: list[str] = []
+    # user/repos でないと非公開のリポジトリが取れない。非公開の名前こそ漏らしたくない
+    for page in range(1, 11):
+        try:
+            out = subprocess.run(
+                [
+                    "gh",
+                    "api",
+                    f"user/repos?affiliation=owner&per_page=100&page={page}",
+                    "--jq",
+                    ".[].full_name",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+                timeout=10,
+            ).stdout
+        except (subprocess.SubprocessError, FileNotFoundError):
+            return None
+        page_names = [line for line in out.splitlines() if line]
+        names += [
+            full.split("/", 1)[1].lower()
+            for full in page_names
+            if full.split("/", 1)[0].lower() in OWNERS
+        ]
+        if len(page_names) < 100:
+            return names
+    return names
+
+
+def _is_prose_value(tokens: list[str], i: int) -> bool:
+    token = tokens[i]
+    prev = tokens[i - 1] if i > 0 else ""
+    if prev in PROSE_OPTIONS:
+        return True
+    if any(token.startswith(opt + "=") for opt in PROSE_OPTIONS if opt.startswith("--")):
+        return True
+    return prev in FIELD_OPTIONS and bool(PROSE_FIELD_RE.match(token))
 
 
 def _ref_counts(text: str) -> dict[str, int]:
