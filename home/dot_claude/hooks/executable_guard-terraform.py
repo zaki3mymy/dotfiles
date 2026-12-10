@@ -17,8 +17,10 @@ import sys
 from pathlib import Path
 
 STANDARD_TF_FILES = {"main.tf", "variables.tf", "outputs.tf", "versions.tf", "providers.tf"}
-# リポジトリを管理するリポジトリでは、管理するリポジトリごとに repo_<name>.tf を分けている
-EXTRA_TF_FILES = {"account-baseline": re.compile(r"^repo_[A-Za-z0-9_]+\.tf$")}
+# 決まった名前以外にも作ってよい .tf のパターン（正規表現）を、書き込み先のリポジトリの
+# .claude/hooks.json に {"extra_tf_file_patterns": ["^repo_.*\\.tf$"]} のように書く。
+# 例外にするリポジトリの名前をここに書くと、公開しているこのリポジトリから名前が漏れるので、リポジトリ側に置く
+CONFIG_KEY_EXTRA_TF = "extra_tf_file_patterns"
 # cd のあとに terraform / tflint を実行している箇所。行をまたぐのは、ワークフローの run: のように
 # cd だけの行が後続の行に効く場合に限る（Makefile のように 1 行ずつ別のシェルで動くものを拾わない）
 CD_THEN_TF_RE = re.compile(
@@ -70,8 +72,8 @@ def _check_new_tf_files(paths: list[Path]) -> list[str]:
     for path in paths:
         if path.suffix != ".tf" or path.exists() or path.name in STANDARD_TF_FILES:
             continue
-        extra = EXTRA_TF_FILES.get(_repo_name(path.parent) or "")
-        if extra is not None and extra.match(path.name):
+        patterns = _repo_config(path.parent).get(CONFIG_KEY_EXTRA_TF) or []
+        if any(re.search(pattern, path.name) for pattern in patterns):
             continue
         problems.append(
             f"{path.name} を新しく作るのを止めました。"
@@ -128,19 +130,21 @@ def _resolve(cwd: Path, path: str) -> Path:
     return p if p.is_absolute() else cwd / p
 
 
-def _repo_name(directory: Path) -> str | None:
+def _repo_config(directory: Path) -> dict:
+    """書き込み先のリポジトリの .claude/hooks.json を読む（なければ空）。"""
     while not directory.exists() and directory != directory.parent:
         directory = directory.parent
     try:
-        url = subprocess.run(
-            ["git", "-C", str(directory), "remote", "get-url", "origin"],
+        top = subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "--show-toplevel"],
             capture_output=True,
             text=True,
             check=True,
         ).stdout.strip()
-    except (subprocess.CalledProcessError, FileNotFoundError):
-        return None
-    return url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1].rsplit(":", 1)[-1].lower()
+        config = json.loads((Path(top) / ".claude" / "hooks.json").read_text())
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError):
+        return {}
+    return config if isinstance(config, dict) else {}
 
 
 def _read(path: Path) -> str:

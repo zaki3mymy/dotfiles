@@ -37,8 +37,10 @@ FILE_OPTIONS = ("--input", "--body-file", "--file", "-F")
 PROSE_OPTIONS = ("-m", "--message", "--body", "-b", "--title", "-t")
 PROSE_FIELD_RE = re.compile(r"^(?:body|title|message|description)=", re.IGNORECASE)
 FIELD_OPTIONS = ("-f", "-F", "--field", "--raw-field")
-# リポジトリを管理するリポジトリでは、すべてのリポジトリの名前を書くのが仕事なので名前だけの検知をしない
-BARE_NAME_EXEMPT_REPOS = {"account-baseline"}
+# 書き込み先のリポジトリに置く設定。すべてのリポジトリを管理するリポジトリのように、
+# 名前を書くのが仕事のリポジトリでは {"allow_bare_repo_names": true} にする。
+# 例外にするリポジトリの名前をこのスクリプトに書くと、それ自体が名前の漏洩になるので、リポジトリ側に置く
+CONFIG_KEY_ALLOW_BARE = "allow_bare_repo_names"
 REPO_CACHE = Path.home() / ".cache" / "claude-hooks" / "repo-names.json"
 REPO_CACHE_TTL_SECONDS = 24 * 60 * 60
 
@@ -90,7 +92,7 @@ def _check_file_tool(tool: str, tool_input: dict) -> set[str]:
         new, old = tool_input.get("new_source", ""), ""
 
     # 既にある言及まで止めると、その近くを直すだけで書けなくなるので、増えた分だけ見る
-    return _added_refs(new, old, {repo}) | _added_bare_refs(new, old, repo)
+    return _added_refs(new, old, {repo}) | _added_bare_refs(new, old, repo, path.parent)
 
 
 def _check_bash(command: str, cwd: str) -> set[str]:
@@ -122,7 +124,7 @@ def _check_bash(command: str, cwd: str) -> set[str]:
 
     found = _added_refs("\n".join(texts), "", allowed)
     if repo is not None:
-        found |= _added_bare_refs("\n".join(prose), "", repo)
+        found |= _added_bare_refs("\n".join(prose), "", repo, Path(cwd))
     return found
 
 
@@ -135,13 +137,13 @@ def _added_refs(new: str, old: str, allowed: set[str]) -> set[str]:
     }
 
 
-def _added_bare_refs(new: str, old: str, repo: str) -> set[str]:
+def _added_bare_refs(new: str, old: str, repo: str, directory: Path) -> set[str]:
     """owner を付けずに名前だけで書いた、別のリポジトリへの言及を見つける。
 
     actions や dotfiles のような一般的な語は文章に普通に出てくるので、
     ハイフンかアンダースコアを含む名前だけを対象にする。
     """
-    if repo in BARE_NAME_EXEMPT_REPOS:
+    if _repo_config(directory).get(CONFIG_KEY_ALLOW_BARE) is True:
         return set()
     names = [n for n in _owned_repo_names() if n != repo and re.search(r"[-_]", n)]
     found = set()
@@ -301,6 +303,23 @@ def _repo_name(directory: Path) -> str | None:
             return None
         return ""
     return url.rstrip("/").removesuffix(".git").rsplit("/", 1)[-1].rsplit(":", 1)[-1].lower()
+
+
+def _repo_config(directory: Path) -> dict:
+    """書き込み先のリポジトリの .claude/hooks.json を読む（なければ空）。"""
+    while not directory.exists() and directory != directory.parent:
+        directory = directory.parent
+    try:
+        top = subprocess.run(
+            ["git", "-C", str(directory), "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        config = json.loads((Path(top) / ".claude" / "hooks.json").read_text())
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError, ValueError):
+        return {}
+    return config if isinstance(config, dict) else {}
 
 
 def _read(path: Path) -> str:
