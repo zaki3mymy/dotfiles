@@ -35,3 +35,10 @@ repos:
         language: system
         entry: nixfmt
         files: '^.*\.nix$'
+
+      - id: claude-hooks-test
+        name: Test Claude Code hooks
+        language: system
+        entry: python3 -m unittest discover -s tests/claude_hooks
+        files: '^(home/dot_claude/hooks/.*\.py|tests/claude_hooks/.*)$'
+        pass_filenames: false
