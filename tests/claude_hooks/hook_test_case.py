@@ -91,6 +91,11 @@ class HookTestCase(unittest.TestCase):
                 self.assertEqual(result.returncode, 2, "止めるはずが通った")
                 self.assertTrue(result.stderr.strip(), "止めた理由が出ていない")
 
+    def assert_message_hides(self, cases: list[Case], hidden: str) -> None:
+        for case in cases:
+            with self.subTest(case.description):
+                self.assertNotIn(hidden, self.run_hook(case).stderr)
+
     def assert_allowed(self, cases: list[Case]) -> None:
         for case in cases:
             with self.subTest(case.description):
