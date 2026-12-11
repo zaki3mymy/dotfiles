@@ -18,15 +18,18 @@ import time
 from pathlib import Path
 
 OWNERS = ("zaki3mymy",)
+# users/<owner>/ や orgs/<owner>/ の後ろは API のリソース名（repos、events など）でリポジトリ名ではない
 REF_RE = re.compile(
-    r"(?<![A-Za-z0-9_-])(?:" + "|".join(map(re.escape, OWNERS)) + r")/([A-Za-z0-9._-]+)",
+    r"(?<![A-Za-z0-9_-])(?<!users/)(?<!orgs/)(?:"
+    + "|".join(map(re.escape, OWNERS))
+    + r")/([A-Za-z0-9._-]+)",
     re.IGNORECASE,
 )
 # 再利用ワークフローやアクションの呼び出しは、名前を書かないと動かないので許す
 USES_LINE_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*\S+/", re.IGNORECASE)
 # コマンドの引数としてリポジトリを指す（API のパス、clone の URL など）だけのトークン
 ADDRESS_RE = re.compile(
-    r"(?:https://github\.com/|git@github\.com:|repos/)?"
+    r"(?:https://github\.com/|git@github\.com:|(?:https://api\.github\.com/)?repos/)?"
     r"(?:" + "|".join(map(re.escape, OWNERS)) + r")/[A-Za-z0-9._-]+(?:[/#?]\S*)?",
     re.IGNORECASE,
 )
