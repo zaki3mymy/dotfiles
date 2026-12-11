@@ -13,9 +13,15 @@ import shutil
 import unittest
 from typing import ClassVar
 
-from hook_test_case import OWNER, Case, HookTestCase
+from hook_test_case import OUTSIDE, OWNER, REPO, Case, HookTestCase
 
-OTHER = f"{OWNER}/other-repo"
+# 名前を書くのが仕事のリポジトリ（.claude/hooks.json で allow_bare_repo_names を設定する）
+MANAGER_REPO = "manager"
+# 自分の別のリポジトリ。ハイフンを含む名前、アンダースコアを含む名前、どちらも含まない名前
+OTHER_REPO = "other-repo"
+UNDERSCORE_REPO = "sample_app"
+GENERIC_REPO = "actions"
+OTHER = f"{OWNER}/{OTHER_REPO}"
 
 BLOCKED = [
     Case(
@@ -31,17 +37,25 @@ BLOCKED = [
     Case(
         "ファイルに名前だけで別のリポジトリを書く",
         "Edit",
-        {"file_path": "docs/deploy.md", "old_string": "x", "new_string": "other-repo で作った値"},
+        {
+            "file_path": "docs/deploy.md",
+            "old_string": "x",
+            "new_string": f"{OTHER_REPO} で作った値",
+        },
     ),
     Case(
         "アンダースコアで書いても同じリポジトリとみなす",
         "Edit",
-        {"file_path": "src/a.py", "old_string": "x", "new_string": "# other_repo から呼ばれる"},
+        {
+            "file_path": "src/a.py",
+            "old_string": "x",
+            "new_string": f"# {OTHER_REPO.replace('-', '_')} から呼ばれる",
+        },
     ),
     Case(
         "アンダースコアを含む名前も、名前だけで止める",
         "Write",
-        {"file_path": "docs/a.md", "content": "sample_app に通知する"},
+        {"file_path": "docs/a.md", "content": f"{UNDERSCORE_REPO} に通知する"},
     ),
     Case(
         "複数の箇所を直すうちの 1 つで書く",
@@ -50,24 +64,24 @@ BLOCKED = [
             "file_path": "docs/a.md",
             "edits": [
                 {"old_string": "a", "new_string": "b"},
-                {"old_string": "c", "new_string": "other-repo"},
+                {"old_string": "c", "new_string": OTHER_REPO},
             ],
         },
     ),
     Case(
         "コミットメッセージに名前だけで書く",
         "Bash",
-        {"command": "git commit -m 'fix: other-repo に合わせる'"},
+        {"command": f"git commit -m 'fix: {OTHER_REPO} に合わせる'"},
     ),
     Case(
         "ヒアドキュメントのコミットメッセージに書く",
         "Bash",
-        {"command": "git commit -F - <<'EOF'\nfix: other-repo に合わせる\nEOF"},
+        {"command": f"git commit -F - <<'EOF'\nfix: {OTHER_REPO} に合わせる\nEOF"},
     ),
     Case(
         "API で作る PR の本文に書く",
         "Bash",
-        {"command": "gh api repos/o/r/pulls -f title=x -f body='other-repo を参照'"},
+        {"command": f"gh api repos/o/r/pulls -f title=x -f body='{OTHER_REPO} を参照'"},
     ),
     Case(
         "PR の本文のファイルに書く",
@@ -81,7 +95,7 @@ ALLOWED = [
     Case(
         "自分のリポジトリの名前を書く",
         "Edit",
-        {"file_path": "README.md", "old_string": "x", "new_string": f"{OWNER}/mine と mine"},
+        {"file_path": "README.md", "old_string": "x", "new_string": f"{OWNER}/{REPO} と {REPO}"},
     ),
     Case(
         "ワークフローの uses: で別のリポジトリのアクションを呼ぶ",
@@ -97,14 +111,18 @@ ALLOWED = [
         "Edit",
         {
             "file_path": "README.md",
-            "old_string": "other-repo の値",
-            "new_string": "other-repo の値を使う",
+            "old_string": f"{OTHER_REPO} の値",
+            "new_string": f"{OTHER_REPO} の値を使う",
         },
     ),
     Case(
         "ハイフンもアンダースコアもない名前は、一般的な語と見分けられないので名前だけなら通す",
         "Edit",
-        {"file_path": "README.md", "old_string": "x", "new_string": "GitHub Actions と actions/"},
+        {
+            "file_path": "README.md",
+            "old_string": "x",
+            "new_string": f"GitHub Actions と {GENERIC_REPO}/",
+        },
     ),
     Case(
         "自分のものでないリポジトリの名前だけの言及",
@@ -114,8 +132,8 @@ ALLOWED = [
     Case(
         "git の管理外のファイル（そのままでは公開されない）",
         "Write",
-        {"file_path": "memo.md", "content": f"{OTHER} と other-repo"},
-        cwd="outside",
+        {"file_path": "memo.md", "content": f"{OTHER} と {OTHER_REPO}"},
+        cwd=OUTSIDE,
     ),
     Case(
         "コマンドの操作対象として別のリポジトリを指定する",
@@ -125,13 +143,13 @@ ALLOWED = [
     Case(
         "コマンドの引数のパスに名前が出てくる（公開される文章ではない）",
         "Bash",
-        {"command": "git -C ../other-repo status && cd ../sample_app"},
+        {"command": f"git -C ../{OTHER_REPO} status && cd ../{UNDERSCORE_REPO}"},
     ),
     Case(
         "名前を書くのが仕事のリポジトリでは名前だけの言及を通す（.claude/hooks.json で設定）",
         "Edit",
-        {"file_path": "main.tf", "old_string": "x", "new_string": 'name = "other-repo"'},
-        cwd="manager",
+        {"file_path": "main.tf", "old_string": "x", "new_string": f'name = "{OTHER_REPO}"'},
+        cwd=MANAGER_REPO,
     ),
     Case(
         "ファイルを書かないツール",
@@ -144,15 +162,15 @@ ALLOWED = [
 class GuardOtherRepoRefsTest(HookTestCase):
     hook = "executable_guard-other-repo-refs.py"
     repos: ClassVar[dict[str, dict | None]] = {
-        "mine": None,
-        "manager": {"allow_bare_repo_names": True},
+        REPO: None,
+        MANAGER_REPO: {"allow_bare_repo_names": True},
     }
     owned_repo_names: ClassVar[list[str]] = [
-        "mine",
-        "manager",
-        "other-repo",
-        "sample_app",
-        "actions",
+        REPO,
+        MANAGER_REPO,
+        OTHER_REPO,
+        UNDERSCORE_REPO,
+        GENERIC_REPO,
     ]
 
     def test_blocks(self) -> None:
@@ -167,7 +185,7 @@ class GuardOtherRepoRefsTest(HookTestCase):
         case = Case(
             "名前だけの言及",
             "Edit",
-            {"file_path": "README.md", "old_string": "x", "new_string": "other-repo"},
+            {"file_path": "README.md", "old_string": "x", "new_string": OTHER_REPO},
         )
         bin_without_gh = self.tmp / "bin"
         bin_without_gh.mkdir()

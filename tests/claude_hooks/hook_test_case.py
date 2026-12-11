@@ -17,6 +17,10 @@ from typing import ClassVar
 HOOKS_DIR = Path(__file__).resolve().parents[2] / "home" / "dot_claude" / "hooks"
 # hook が、このテストファイル自体の書き込みを止めないように、owner と名前をつなげて書く
 OWNER = "zaki3mymy"
+# Case の cwd を省略したときの、書き込み先のリポジトリ
+REPO = "mine"
+# git の管理外のディレクトリ
+OUTSIDE = "outside"
 
 
 @dataclass
@@ -30,7 +34,7 @@ class Case:
     description: str
     tool: str
     tool_input: dict
-    cwd: str = "mine"
+    cwd: str = REPO
     files: dict[str, str] = field(default_factory=dict)
 
 
@@ -39,7 +43,7 @@ class HookTestCase(unittest.TestCase):
 
     hook: str
     # リポジトリ名 → .claude/hooks.json の中身（None なら置かない）
-    repos: ClassVar[dict[str, dict | None]] = {"mine": None}
+    repos: ClassVar[dict[str, dict | None]] = {REPO: None}
     # GitHub から取ったことにする、自分のリポジトリの名前
     owned_repo_names: ClassVar[list[str]] = []
 
@@ -50,7 +54,7 @@ class HookTestCase(unittest.TestCase):
         self.write_repo_cache(self.owned_repo_names)
         for name, config in self.repos.items():
             self._make_repo(name, config)
-        (self.tmp / "outside").mkdir()
+        (self.tmp / OUTSIDE).mkdir()
 
     def write_repo_cache(self, names: list[str] | None) -> None:
         cache = self.home / ".cache" / "claude-hooks" / "repo-names.json"
