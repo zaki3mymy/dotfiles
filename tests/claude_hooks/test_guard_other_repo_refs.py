@@ -141,6 +141,23 @@ ALLOWED = [
         {"command": f"gh api repos/{OTHER}/pulls && git clone https://github.com/{OTHER}.git"},
     ),
     Case(
+        "API の URL で操作対象のリポジトリを指定する",
+        "Bash",
+        {"command": f"curl https://api.github.com/repos/{OTHER}/pulls"},
+    ),
+    Case(
+        "API のユーザーや組織のパス（後ろはリソース名で、リポジトリ名ではない）",
+        "Bash",
+        {
+            "command": f"curl https://api.github.com/users/{OWNER}/repos && gh api orgs/{OWNER}/events"
+        },
+    ),
+    Case(
+        "ドキュメントに API のユーザーのパスを書く",
+        "Edit",
+        {"file_path": "README.md", "old_string": "x", "new_string": f"`GET /users/{OWNER}/repos`"},
+    ),
+    Case(
         "コマンドの引数のパスに名前が出てくる（公開される文章ではない）",
         "Bash",
         {"command": f"git -C ../{OTHER_REPO} status && cd ../{UNDERSCORE_REPO}"},
