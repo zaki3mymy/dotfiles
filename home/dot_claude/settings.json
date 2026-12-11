@@ -29,6 +29,10 @@
           {
             "type": "command",
             "command": "\"$HOME/.claude/hooks/guard-other-repo-refs.py\""
+          },
+          {
+            "type": "command",
+            "command": "\"$HOME/.claude/hooks/guard-terraform.py\""
           }
         ]
       }
