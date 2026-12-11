@@ -4,8 +4,9 @@
 - cd してから tflint を実行する書き方（--chdir を使う）
 - main / variables / outputs / versions / providers 以外の .tf を新しく作ること（main.tf にまとめる）
 
-ファイルはどの種類でも同じように見る（ワークフロー、pre-commit の設定、Makefile、
-シェルスクリプト、ドキュメントのコマンド例など）。
+コマンドの書き方は、ファイルの種類によらず同じように見る（ワークフロー、pre-commit の設定、
+Makefile、シェルスクリプトなど）。ただしドキュメント（Markdown など）は、説明の文章と
+コマンドの見分けがつかないので見ない。
 """
 
 from __future__ import annotations
@@ -64,7 +65,7 @@ CHDIR_BLOCKED = [
     Case(
         "リポジトリ直下の tf でも -chdir=. を付けない",
         "Edit",
-        {"file_path": "docs/development.md", "old_string": "x", "new_string": "terraform plan"},
+        {"file_path": "Makefile", "old_string": "x", "new_string": "plan:\n\tterraform plan"},
     ),
     Case(
         "-chdir 以外のオプションだけを付ける",
@@ -151,6 +152,20 @@ CHDIR_ALLOWED = [
             "old_string": "x",
             "new_string": "uses: hashicorp/setup-terraform@v3\n# .terraform/ と terraform-docs と Terraform の plan",
         },
+    ),
+    Case(
+        "ドキュメントに書く（説明の文章とコマンドの見分けがつかない）",
+        "Edit",
+        {
+            "file_path": "docs/development.md",
+            "old_string": "x",
+            "new_string": "terraform plan の結果を確認する\n\n```sh\ncd tf && terraform plan\n```",
+        },
+    ),
+    Case(
+        "ドキュメントで cd してから tflint を実行する例",
+        "Write",
+        {"file_path": "README.rst", "content": "cd tf && tflint\n"},
     ),
     Case(
         "コミットメッセージに terraform plan と書く（実行するのではない）",

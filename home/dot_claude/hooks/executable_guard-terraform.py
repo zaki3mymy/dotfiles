@@ -5,6 +5,8 @@
 - cd してから tflint を実行する書き方（--chdir を使う）
 - main.tf などの決まった名前以外の .tf ファイルを新しく作ること（main.tf にまとめる）
 
+コマンドの書き方は、ドキュメント（Markdown など）以外のファイルと、Claude が実行するコマンドで見る。
+
 ブロックするときは exit 2 で理由を stderr に出す（Claude Code が Claude に伝える）。
 """
 
@@ -44,6 +46,9 @@ CD_THEN_TFLINT_RE = re.compile(
     r"[^\n]*?(?<![\w-])tflint(?![\w-])",
     re.MULTILINE,
 )
+# ドキュメントは、説明の文章に「terraform plan の結果」のように書くことがあり、
+# コマンドとの見分けがつかないので、コマンドの書き方を見ない
+DOC_SUFFIXES = {".md", ".markdown", ".mdx", ".rst", ".adoc", ".txt"}
 SHELL_SEPARATORS = {"&&", "||", ";", "|", "(", ")", "&"}
 TF_WITHOUT_CHDIR_MESSAGE = (
     "-chdir を付けない terraform のサブコマンドを止めました。"
@@ -66,7 +71,7 @@ def main() -> int:
     if tool in ("Write", "Edit", "MultiEdit"):
         path = _resolve(cwd, tool_input.get("file_path") or "")
         new, old = _new_and_old(tool, tool_input, path)
-        problems = _check_commands(new, old)
+        problems = [] if path.suffix.lower() in DOC_SUFFIXES else _check_commands(new, old)
         if tool == "Write":
             problems += _check_new_tf_files([path])
     elif tool == "Bash":
