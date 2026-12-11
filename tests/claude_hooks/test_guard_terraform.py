@@ -289,6 +289,10 @@ class GuardTerraformTest(HookTestCase):
         self.assert_blocked(TF_FILE_BLOCKED)
         self.assert_allowed(TF_FILE_ALLOWED)
 
+    def test_message_does_not_tell_how_to_add_an_exception(self) -> None:
+        # 例外の設定のしかたを伝えると、Claude が自分で例外を足す抜け道を探す手がかりになる
+        self.assert_message_hides(CHDIR_BLOCKED + TFLINT_BLOCKED + TF_FILE_BLOCKED, "hooks.json")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -179,6 +179,10 @@ class GuardOtherRepoRefsTest(HookTestCase):
     def test_allows(self) -> None:
         self.assert_allowed(ALLOWED)
 
+    def test_message_does_not_tell_how_to_add_an_exception(self) -> None:
+        # 例外の設定のしかたを伝えると、Claude が自分で例外を足す抜け道を探す手がかりになる
+        self.assert_message_hides(BLOCKED, "hooks.json")
+
     def test_does_not_check_bare_names_when_repo_names_are_unavailable(self) -> None:
         # GitHub から一覧が取れず、キャッシュもないときは、作業を止めないよう名前だけの検知をしない
         self.write_repo_cache(None)
