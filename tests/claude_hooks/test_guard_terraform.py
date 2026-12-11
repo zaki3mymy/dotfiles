@@ -1,7 +1,11 @@
 """guard-terraform.py: Terraform の書き方で、レビューで何度も直してきたものを止める。
 
-- cd してから terraform / tflint を実行する書き方（-chdir / --chdir を使う）
+- -chdir を付けない terraform のサブコマンド（リポジトリ直下でも -chdir=. と書く）
+- cd してから tflint を実行する書き方（--chdir を使う）
 - main / variables / outputs / versions / providers 以外の .tf を新しく作ること（main.tf にまとめる）
+
+ファイルはどの種類でも同じように見る（ワークフロー、pre-commit の設定、Makefile、
+シェルスクリプト、ドキュメントのコマンド例など）。
 """
 
 from __future__ import annotations
@@ -9,15 +13,26 @@ from __future__ import annotations
 import unittest
 from typing import ClassVar
 
-from hook_test_case import Case, HookTestCase
+from hook_test_case import REPO, Case, HookTestCase
 
-BLOCKED = [
+# .claude/hooks.json で extra_tf_file_patterns を設定するリポジトリ
+MANAGER_REPO = "manager"
+
+CHDIR_BLOCKED = [
     Case(
         "ワークフローの run: で cd してから terraform を実行する",
         "Write",
         {
             "file_path": ".github/workflows/plan.yml",
             "content": "      run: |\n        cd tf\n        terraform init\n",
+        },
+    ),
+    Case(
+        "cd の行と terraform の行でインデントが違っても止める",
+        "Write",
+        {
+            "file_path": ".github/workflows/plan.yml",
+            "content": "      run: |\n    cd tf\n\t\t  terraform init\n",
         },
     ),
     Case(
@@ -30,19 +45,163 @@ BLOCKED = [
         },
     ),
     Case(
+        "シェルスクリプトで cd してから terraform を実行する",
+        "Write",
+        {
+            "file_path": "scripts/deploy.sh",
+            "content": "#!/bin/sh\ncd tf || exit 1\nterraform apply\n",
+        },
+    ),
+    Case(
+        "Makefile で -chdir を付けずに terraform を実行する",
+        "Edit",
+        {
+            "file_path": "Makefile",
+            "old_string": "x",
+            "new_string": "fmt:\n\tterraform fmt -recursive",
+        },
+    ),
+    Case(
+        "リポジトリ直下の tf でも -chdir=. を付けない",
+        "Edit",
+        {"file_path": "docs/development.md", "old_string": "x", "new_string": "terraform plan"},
+    ),
+    Case(
+        "-chdir 以外のオプションだけを付ける",
+        "Edit",
+        {"file_path": "Makefile", "old_string": "x", "new_string": "\tterraform -no-color plan"},
+    ),
+    Case(
+        "行末の \\ で続けても -chdir がない",
+        "Edit",
+        {
+            "file_path": "Makefile",
+            "old_string": "x",
+            "new_string": "\tterraform \\\n\t  plan -out=x",
+        },
+    ),
+    Case(
+        "cd 先のディレクトリを書き換えるだけで、書き方を直していない",
+        "Edit",
+        {
+            "file_path": ".github/workflows/plan.yml",
+            "old_string": "        cd terraform\n        terraform plan",
+            "new_string": "        cd tf\n        terraform plan",
+        },
+    ),
+    Case(
+        "Claude が自分で -chdir を付けずに実行する",
+        "Bash",
+        {"command": "terraform plan"},
+    ),
+    Case(
+        "Claude が自分で cd してから実行する",
+        "Bash",
+        {"command": "cd tf && terraform init -backend=false"},
+    ),
+]
+
+CHDIR_ALLOWED = [
+    Case(
+        "-chdir でディレクトリを指定する",
+        "Edit",
+        {
+            "file_path": ".pre-commit-config.yaml",
+            "old_string": "x",
+            "new_string": "entry: terraform -chdir=tf validate",
+        },
+    ),
+    Case(
+        "リポジトリ直下の tf に -chdir=. を付ける",
+        "Edit",
+        {"file_path": "Makefile", "old_string": "x", "new_string": "\tterraform -chdir=. plan"},
+    ),
+    Case(
+        "行末の \\ で続けて -chdir を付ける",
+        "Edit",
+        {
+            "file_path": "Makefile",
+            "old_string": "x",
+            "new_string": "\tterraform \\\n\t  -chdir=tf \\\n\t  plan",
+        },
+    ),
+    Case(
+        "もともとある -chdir のない書き方の行末にオプションを足す（書き方は増えていない）",
+        "Edit",
+        {
+            "file_path": ".github/workflows/plan.yml",
+            "old_string": "        cd tf\n        terraform plan",
+            "new_string": "        cd tf\n        terraform plan -no-color",
+        },
+    ),
+    Case(
+        "作業ディレクトリによらないサブコマンド（version, -help）",
+        "Edit",
+        {
+            "file_path": "Makefile",
+            "old_string": "x",
+            "new_string": "\tterraform version\n\tterraform -help",
+        },
+    ),
+    Case(
+        "terraform という語を含む別のもの",
+        "Edit",
+        {
+            "file_path": ".github/workflows/plan.yml",
+            "old_string": "x",
+            "new_string": "uses: hashicorp/setup-terraform@v3\n# .terraform/ と terraform-docs と Terraform の plan",
+        },
+    ),
+    Case(
+        "コミットメッセージに terraform plan と書く（実行するのではない）",
+        "Bash",
+        {"command": "git commit -m 'fix: terraform plan の差分をなくす'"},
+    ),
+    Case(
+        "Claude が自分で -chdir を付けて実行する",
+        "Bash",
+        {"command": "terraform -chdir=tf plan > plan.txt"},
+    ),
+]
+
+TFLINT_BLOCKED = [
+    Case(
         "cd してから tflint を実行する",
         "Edit",
         {"file_path": "Makefile", "old_string": "x", "new_string": "\tcd tf; tflint --recursive"},
     ),
     Case(
-        "cd 先のディレクトリを書き換える（書き方を直していない）",
-        "Edit",
+        "ワークフローの run: で cd してから tflint を実行する",
+        "Write",
         {
-            "file_path": ".github/workflows/plan.yml",
-            "old_string": "        cd terraform\n        terraform plan",
-            "new_string": "        cd tf\n        terraform plan\n        cd tf\n        terraform apply",
+            "file_path": ".github/workflows/lint.yml",
+            "content": "      run: |\n        cd tf\n        tflint\n",
         },
     ),
+]
+
+TFLINT_ALLOWED = [
+    Case(
+        "--chdir でディレクトリを指定する",
+        "Edit",
+        {
+            "file_path": ".pre-commit-config.yaml",
+            "old_string": "x",
+            "new_string": "entry: tflint --chdir=tf --recursive",
+        },
+    ),
+    Case(
+        "1 行ずつ別のシェルで動く Makefile で、cd した次の行の tflint",
+        "Edit",
+        {
+            "file_path": "Makefile",
+            "old_string": "x",
+            "new_string": "\tcd src && go build\n\ttflint",
+        },
+    ),
+]
+
+TF_FILE_BLOCKED = [
     Case(
         "用途ごとの .tf を新しく作る",
         "Write",
@@ -70,39 +229,7 @@ BLOCKED = [
     ),
 ]
 
-ALLOWED = [
-    Case(
-        "-chdir でディレクトリを指定する",
-        "Edit",
-        {
-            "file_path": ".pre-commit-config.yaml",
-            "old_string": "x",
-            "new_string": "entry: terraform -chdir=tf validate",
-        },
-    ),
-    Case(
-        "もともとある cd の書き方の近くを直す（増えていない）",
-        "Edit",
-        {
-            "file_path": ".github/workflows/plan.yml",
-            "old_string": "        cd tf\n        terraform plan",
-            "new_string": "        cd tf\n        terraform plan -no-color",
-        },
-    ),
-    Case(
-        "1 行ずつ別のシェルで動く Makefile で、cd した次の行の terraform",
-        "Edit",
-        {
-            "file_path": "Makefile",
-            "old_string": "x",
-            "new_string": "\tcd src && go build\n\tterraform fmt",
-        },
-    ),
-    Case(
-        "terraform を実行しない cd",
-        "Edit",
-        {"file_path": "Makefile", "old_string": "x", "new_string": "\tcd src && go test ./..."},
-    ),
+TF_FILE_ALLOWED = [
     Case(
         "決まった名前の .tf を新しく作る",
         "Write",
@@ -118,12 +245,12 @@ ALLOWED = [
         ".claude/hooks.json の extra_tf_file_patterns に合う .tf を作る",
         "Write",
         {"file_path": "github/repo_new_app.tf", "content": ""},
-        cwd="manager",
+        cwd=MANAGER_REPO,
     ),
     Case(
         "Bash で .tf 以外のファイルに出力する",
         "Bash",
-        {"command": "terraform -chdir=tf plan > plan.txt"},
+        {"command": "terraform -chdir=tf show -json > plan.json"},
     ),
 ]
 
@@ -131,15 +258,21 @@ ALLOWED = [
 class GuardTerraformTest(HookTestCase):
     hook = "executable_guard-terraform.py"
     repos: ClassVar[dict[str, dict | None]] = {
-        "mine": None,
-        "manager": {"extra_tf_file_patterns": [r"^repo_\w+\.tf$"]},
+        REPO: None,
+        MANAGER_REPO: {"extra_tf_file_patterns": [r"^repo_\w+\.tf$"]},
     }
 
-    def test_blocks(self) -> None:
-        self.assert_blocked(BLOCKED)
+    def test_terraform_requires_chdir(self) -> None:
+        self.assert_blocked(CHDIR_BLOCKED)
+        self.assert_allowed(CHDIR_ALLOWED)
 
-    def test_allows(self) -> None:
-        self.assert_allowed(ALLOWED)
+    def test_tflint_requires_chdir_instead_of_cd(self) -> None:
+        self.assert_blocked(TFLINT_BLOCKED)
+        self.assert_allowed(TFLINT_ALLOWED)
+
+    def test_only_standard_tf_files_can_be_created(self) -> None:
+        self.assert_blocked(TF_FILE_BLOCKED)
+        self.assert_allowed(TF_FILE_ALLOWED)
 
 
 if __name__ == "__main__":

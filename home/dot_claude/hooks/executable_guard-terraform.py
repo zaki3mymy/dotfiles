@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook: Terraform の書き方で、レビューで何度も直してきたものを止める。
 
-- cd してから terraform / tflint を実行する書き方（-chdir / --chdir を使う）
+- -chdir を付けない terraform のサブコマンド（リポジトリ直下でも -chdir=. と書く）
+- cd してから tflint を実行する書き方（--chdir を使う）
 - main.tf などの決まった名前以外の .tf ファイルを新しく作ること（main.tf にまとめる）
 
 ブロックするときは exit 2 で理由を stderr に出す（Claude Code が Claude に伝える）。
@@ -21,13 +22,38 @@ STANDARD_TF_FILES = {"main.tf", "variables.tf", "outputs.tf", "versions.tf", "pr
 # .claude/hooks.json に {"extra_tf_file_patterns": ["^repo_.*\\.tf$"]} のように書く。
 # 例外にするリポジトリの名前をここに書くと、公開しているこのリポジトリから名前が漏れるので、リポジトリ側に置く
 CONFIG_KEY_EXTRA_TF = "extra_tf_file_patterns"
-# cd のあとに terraform / tflint を実行している箇所。行をまたぐのは、ワークフローの run: のように
-# cd だけの行が後続の行に効く場合に限る（Makefile のように 1 行ずつ別のシェルで動くものを拾わない）
-CD_THEN_TF_RE = re.compile(
-    r"(?<![\w-])cd\s+[^\s;&|]+\s*(?:&&|;)[^\n]*?(?<![\w-])(?:terraform|tflint)(?![\w-])"
-    r"|^[ \t]*cd\s+[^\s;&|]+[ \t]*\n(?:(?![ \t]*cd\s)[^\n]*\n){0,5}?"
-    r"[^\n]*?(?<![\w-])(?:terraform|tflint)(?![\w-])",
+# 作業ディレクトリによって結果が変わるサブコマンド（version や -help は対象外）
+TF_SUBCOMMANDS = (
+    "init|plan|apply|destroy|validate|fmt|output|import|state|show|console|refresh|"
+    "workspace|providers|graph|taint|untaint|force-unlock|get|test|login|logout|metadata|modules"
+)
+# -chdir を付けずにサブコマンドまで書いた terraform の呼び出し。同じ行の前の部分と、
+# 直前にある cd だけの行も含めて取り、cd 先を書き換えただけの変更も「新しい書き方」として扱う
+TF_WITHOUT_CHDIR_RE = re.compile(
+    r"^(?:[ \t]*cd\s+[^\s;&|]+[ \t]*\n(?:(?![ \t]*cd\s)[^\n]*\n){0,5}?)?"
+    r"[^\n]*?(?<![\w./-])terraform(?:[ \t]+(?!-chdir)-\S+)*[ \t]+(?:"
+    + TF_SUBCOMMANDS
+    + r")(?![\w-])",
     re.MULTILINE,
+)
+# cd のあとに tflint を実行している箇所。行をまたぐのは、ワークフローの run: のように
+# cd だけの行が後続の行に効く場合に限る（Makefile のように 1 行ずつ別のシェルで動くものを拾わない）
+CD_THEN_TFLINT_RE = re.compile(
+    r"(?<![\w-])cd\s+[^\s;&|]+\s*(?:&&|;)[^\n]*?(?<![\w-])tflint(?![\w-])"
+    r"|^[ \t]*cd\s+[^\s;&|]+[ \t]*\n(?:(?![ \t]*cd\s)[^\n]*\n){0,5}?"
+    r"[^\n]*?(?<![\w-])tflint(?![\w-])",
+    re.MULTILINE,
+)
+SHELL_SEPARATORS = {"&&", "||", ";", "|", "(", ")", "&"}
+TF_WITHOUT_CHDIR_MESSAGE = (
+    "-chdir を付けない terraform のサブコマンドを止めました。"
+    "cd せずに terraform -chdir=<dir> <subcommand> と書いてください"
+    "（リポジトリ直下なら -chdir=.）。sh -c で包む必要もなくなります。"
+    "出力したファイルを後続で使うなら、出力先のパスか後続の処理のほうを合わせてください。"
+)
+CD_THEN_TFLINT_MESSAGE = (
+    "cd してから tflint を実行する書き方を止めました。"
+    "ディレクトリは tflint --chdir=<dir> で指定してください。"
 )
 
 
@@ -40,11 +66,13 @@ def main() -> int:
     if tool in ("Write", "Edit", "MultiEdit"):
         path = _resolve(cwd, tool_input.get("file_path") or "")
         new, old = _new_and_old(tool, tool_input, path)
-        problems = _check_cd(new, old)
+        problems = _check_commands(new, old)
         if tool == "Write":
             problems += _check_new_tf_files([path])
     elif tool == "Bash":
-        problems = _check_new_tf_files(_bash_created_files(tool_input.get("command", ""), cwd))
+        command = tool_input.get("command", "")
+        problems = _check_bash_commands(command)
+        problems += _check_new_tf_files(_bash_created_files(command, cwd))
     else:
         return 0
 
@@ -54,17 +82,69 @@ def main() -> int:
     return 2
 
 
-def _check_cd(new: str, old: str) -> list[str]:
-    # 既にある書き方まで止めると、その近くを直すだけで書けなくなるので、増えた分だけ見る
-    if len(CD_THEN_TF_RE.findall(new)) <= len(CD_THEN_TF_RE.findall(old)):
-        return []
-    message = (
-        "cd してから terraform / tflint を実行する書き方を止めました。"
-        "ディレクトリは terraform -chdir=<dir> や tflint --chdir=<dir> で指定してください。"
-        "sh -c で包む必要もなくなります。"
-        "出力したファイルを後続で使うなら、出力先のパスか後続の処理のほうを合わせてください。"
-    )
-    return [message]
+def _check_commands(new: str, old: str) -> list[str]:
+    problems = []
+    if _added_matches(TF_WITHOUT_CHDIR_RE, new, old):
+        problems.append(TF_WITHOUT_CHDIR_MESSAGE)
+    if _added_matches(CD_THEN_TFLINT_RE, new, old):
+        problems.append(CD_THEN_TFLINT_MESSAGE)
+    return problems
+
+
+def _check_bash_commands(command: str) -> list[str]:
+    """Claude が自分で実行するコマンドも、ファイルに書くのと同じ書き方にさせる。
+
+    コミットメッセージやヒアドキュメントの本文に terraform plan と書くのは止めたくないので、
+    正規表現ではなく、コマンドとして実行される位置の terraform だけを見る。
+    """
+    problems = []
+    if any(_runs_terraform_without_chdir(tokens, i) for tokens, i in _terraform_positions(command)):
+        problems.append(TF_WITHOUT_CHDIR_MESSAGE)
+    if CD_THEN_TFLINT_RE.search(command):
+        problems.append(CD_THEN_TFLINT_MESSAGE)
+    return problems
+
+
+def _added_matches(pattern: re.Pattern[str], new: str, old: str) -> list[str]:
+    """new にあって old にない書き方。
+
+    既にある書き方まで止めると、その近くを直すだけで書けなくなるので、増えた分だけ見る。
+    件数ではなく書き方そのものを比べるので、cd 先を書き換えただけの変更も止める。
+    """
+    remaining = _matches(pattern, old)
+    added = []
+    for match in _matches(pattern, new):
+        if match in remaining:
+            remaining.remove(match)
+        else:
+            added.append(match)
+    return added
+
+
+def _matches(pattern: re.Pattern[str], text: str) -> list[str]:
+    # 行末の \ で続けた行も 1 つのコマンドとして見る
+    return [m.group(0) for m in pattern.finditer(re.sub(r"\\\n", " ", text))]
+
+
+def _terraform_positions(command: str) -> list[tuple[list[str], int]]:
+    lexer = shlex.shlex(command, posix=True, punctuation_chars=True)
+    lexer.whitespace_split = True
+    try:
+        tokens = list(lexer)
+    except ValueError:
+        tokens = command.split()
+    return [(tokens, i) for i, token in enumerate(tokens) if token == "terraform"]
+
+
+def _runs_terraform_without_chdir(tokens: list[str], i: int) -> bool:
+    if i > 0 and tokens[i - 1] not in SHELL_SEPARATORS:
+        return False
+    j = i + 1
+    while j < len(tokens) and tokens[j].startswith("-"):
+        if tokens[j].startswith("-chdir"):
+            return False
+        j += 1
+    return j < len(tokens) and re.fullmatch(TF_SUBCOMMANDS, tokens[j]) is not None
 
 
 def _check_new_tf_files(paths: list[Path]) -> list[str]:
