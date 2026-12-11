@@ -163,7 +163,11 @@ def _check_new_tf_files(paths: list[Path]) -> list[str]:
         problems.append(
             f"{path.name} を新しく作るのを止めました。"
             "Terraform のリソースは用途ごとにファイルを分けず main.tf に書いてください"
-            f"（新しく作ってよいのは {', '.join(sorted(STANDARD_TF_FILES))} だけです）。"
+            f"（新しく作ってよいのは {', '.join(sorted(STANDARD_TF_FILES))} だけです）。\n"
+            "特別な事情でファイルを分ける必要があるなら、その理由をユーザーに説明して判断を"
+            "仰いでください。例外にするかはユーザーが決め、ユーザー自身がリポジトリの "
+            ".claude/hooks.json の extra_tf_file_patterns にパターンを書きます"
+            "（Claude はこのファイルを書けません）。"
         )
     return problems
 
