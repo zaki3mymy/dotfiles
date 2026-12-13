@@ -19,7 +19,19 @@ import subprocess
 import sys
 from pathlib import Path
 
-STANDARD_TF_FILES = {"main.tf", "variables.tf", "outputs.tf", "versions.tf", "providers.tf"}
+STANDARD_TF_FILES = {
+    "main.tf",
+    "variables.tf",
+    "outputs.tf",
+    "versions.tf",
+    "providers.tf",
+    "backend.tf",
+    # リソースのアドレスの変更・取り込み・state から外すための一時的なブロック。
+    # 作業が終わったらファイルごと消せるように、ほかのファイルと分ける
+    "moved.tf",
+    "imports.tf",
+    "removed.tf",
+}
 # 決まった名前以外にも作ってよい .tf のパターン（正規表現）を、書き込み先のリポジトリの
 # .claude/hooks.json に {"extra_tf_file_patterns": ["^repo_.*\\.tf$"]} のように書く。
 # 例外にするリポジトリの名前をここに書くと、公開しているこのリポジトリから名前が漏れるので、リポジトリ側に置く
