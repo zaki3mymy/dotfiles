@@ -2,7 +2,8 @@
 
 - -chdir を付けない terraform のサブコマンド（リポジトリ直下でも -chdir=. と書く）
 - cd してから tflint を実行する書き方（--chdir を使う）
-- main / variables / outputs / versions / providers / backend 以外の .tf を新しく作ること（main.tf にまとめる）
+- main / variables / outputs / versions / providers / backend / moved / imports / removed 以外の .tf を
+  新しく作ること（main.tf にまとめる）
 
 コマンドの書き方は、ファイルの種類によらず同じように見る（ワークフロー、pre-commit の設定、
 Makefile、シェルスクリプトなど）。ただしドキュメント（Markdown など）は、説明の文章と
@@ -254,6 +255,21 @@ TF_FILE_ALLOWED = [
         "backend.tf を新しく作る",
         "Write",
         {"file_path": "tf/backend.tf", "content": ""},
+    ),
+    Case(
+        "moved ブロックの一時的なファイルを新しく作る",
+        "Write",
+        {"file_path": "tf/moved.tf", "content": ""},
+    ),
+    Case(
+        "import ブロックの一時的なファイルを新しく作る",
+        "Write",
+        {"file_path": "tf/imports.tf", "content": ""},
+    ),
+    Case(
+        "removed ブロックの一時的なファイルを新しく作る",
+        "Write",
+        {"file_path": "tf/removed.tf", "content": ""},
     ),
     Case(
         "もともとある .tf を書き換える",
