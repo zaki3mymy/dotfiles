@@ -1,0 +1,29 @@
+name: pre-commit
+
+# .pre-commit-config.yaml のフックを、すべてのファイルに対して実行する。
+# フックが使うツール（language: system）は、手元と同じく flake.nix の devShell で入れる
+on:
+  pull_request:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  pre-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+    # pre-commit が取ってくるフックのリポジトリ（pre-commit-hooks など）の環境
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/pre-commit
+        key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+    - name: Run pre-commit
+      run: nix develop --command pre-commit run --all-files --show-diff-on-failure
