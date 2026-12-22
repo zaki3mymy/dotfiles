@@ -89,6 +89,11 @@ BLOCKED = [
         {"command": "gh pr create --title x --body-file body.md"},
         files={"body.md": f"関連: {OTHER}"},
     ),
+    Case(
+        "操作対象のリポジトリを変数に入れる（引数に直接書いていない）",
+        "Bash",
+        {"command": f'R=repos/{OTHER}; gh api "$R/pulls"'},
+    ),
 ]
 
 ALLOWED = [
@@ -199,6 +204,12 @@ class GuardOtherRepoRefsTest(HookTestCase):
     def test_message_does_not_tell_how_to_add_an_exception(self) -> None:
         # 例外の設定のしかたを伝えると、Claude が自分で例外を足す抜け道を探す手がかりになる
         self.assert_message_hides(BLOCKED, "hooks.json")
+
+    def test_message_tells_how_to_specify_a_target_repo_only_for_bash(self) -> None:
+        for case in BLOCKED:
+            with self.subTest(case.description):
+                hint_shown = "引数に直接書けば通ります" in self.run_hook(case).stderr
+                self.assertEqual(hint_shown, case.tool == "Bash")
 
     def test_does_not_check_bare_names_when_repo_names_are_unavailable(self) -> None:
         # GitHub から一覧が取れず、キャッシュもないときは、作業を止めないよう名前だけの検知をしない
