@@ -44,6 +44,12 @@ FIELD_OPTIONS = ("-f", "-F", "--field", "--raw-field")
 # 名前を書くのが仕事のリポジトリでは {"allow_bare_repo_names": true} にする。
 # 例外にするリポジトリの名前をこのスクリプトに書くと、それ自体が名前の漏洩になるので、リポジトリ側に置く
 CONFIG_KEY_ALLOW_BARE = "allow_bare_repo_names"
+# ファイルの編集では使えない書き方なので、Bash を止めたときだけ伝える
+BASH_HINT = (
+    "\n別のリポジトリを読み取りや操作の対象として指定するだけなら、"
+    "変数に入れたり文字列に埋め込んだりせず、"
+    "`gh api repos/<owner>/<リポジトリ名>/pulls` のようにコマンドの引数に直接書けば通ります。"
+)
 REPO_CACHE = Path.home() / ".cache" / "claude-hooks" / "repo-names.json"
 REPO_CACHE_TTL_SECONDS = 24 * 60 * 60
 
@@ -72,7 +78,7 @@ def main() -> int:
         "このリポジトリから見えるインターフェースだけを書いてください。"
         "（ワークフローの uses: の行は許可しています）\n"
         "特別な事情で、このリポジトリでは別のリポジトリの名前を書く必要があるなら、"
-        "その理由をユーザーに説明して判断を仰いでください。",
+        "その理由をユーザーに説明して判断を仰いでください。" + (BASH_HINT if tool == "Bash" else ""),
         file=sys.stderr,
     )
     return 2
