@@ -44,20 +44,20 @@ class HookTestCase(unittest.TestCase):
     hook: str
     # リポジトリ名 → .claude/hooks.json の中身（None なら置かない）
     repos: ClassVar[dict[str, dict | None]] = {REPO: None}
-    # GitHub から取ったことにする、自分のリポジトリの名前
-    owned_repo_names: ClassVar[list[str]] = []
+    # GitHub から取ったことにする、自分の非公開のリポジトリの名前
+    private_repo_names: ClassVar[list[str]] = []
 
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.tmp)
         self.home = self.tmp / "home"
-        self.write_repo_cache(self.owned_repo_names)
+        self.write_repo_cache(self.private_repo_names)
         for name, config in self.repos.items():
             self._make_repo(name, config)
         (self.tmp / OUTSIDE).mkdir()
 
     def write_repo_cache(self, names: list[str] | None) -> None:
-        cache = self.home / ".cache" / "claude-hooks" / "repo-names.json"
+        cache = self.home / ".cache" / "claude-hooks" / "private-repo-names.json"
         if names is None:
             cache.unlink(missing_ok=True)
             return
@@ -65,7 +65,7 @@ class HookTestCase(unittest.TestCase):
         cache.write_text(json.dumps({"fetched_at": time.time(), "names": names}))
 
     def run_hook(
-        self, case: Case, env: dict[str, str] | None = None
+        self, case: Case, env: dict[str, str] | None = None, event: str = "PreToolUse"
     ) -> subprocess.CompletedProcess:
         cwd = self.tmp / case.cwd
         for path, content in case.files.items():
@@ -74,7 +74,12 @@ class HookTestCase(unittest.TestCase):
         tool_input = dict(case.tool_input)
         if "file_path" in tool_input:
             tool_input["file_path"] = str(cwd / tool_input["file_path"])
-        payload = {"tool_name": case.tool, "tool_input": tool_input, "cwd": str(cwd)}
+        payload = {
+            "hook_event_name": event,
+            "tool_name": case.tool,
+            "tool_input": tool_input,
+            "cwd": str(cwd),
+        }
         return subprocess.run(
             [sys.executable, str(HOOKS_DIR / self.hook)],
             input=json.dumps(payload),
