@@ -1,7 +1,11 @@
 """guard-hooks-config.py: Claude が hook の例外の設定（.claude/hooks.json）を書くのを止める。
 
 ほかの hook は .claude/hooks.json に書いた例外を許すので、Claude が自分で例外を足して
-通れないようにする。例外にするかはユーザーが決め、ユーザーが書く。読むのは止めない。
+通れないようにする。例外にするかはユーザーが決め、ユーザーが書く。
+
+Bash では、hooks.json が書き込み先（リダイレクトの先や、ファイルを書き換えるコマンドの対象）か、
+どんなファイルでも書けるインタープリターの引数に出てくるときだけ止める。
+読むだけのコマンドや、PR の本文・コミットメッセージに名前を書くだけのコマンドは止めない。
 """
 
 from __future__ import annotations
@@ -59,6 +63,41 @@ BLOCKED = [
         "Bash",
         {"command": f"python3 -c \"open('{CONFIG}', 'w').write('{{}}')\""},
     ),
+    Case(
+        "スクリプトをヒアドキュメントで渡して書く",
+        "Bash",
+        {"command": f"python3 - <<'EOF'\nopen('{CONFIG}', 'w').write('{{}}')\nEOF"},
+    ),
+    Case(
+        "シェルに渡したコマンドで書く",
+        "Bash",
+        {"command": f"bash -c 'echo {{}} > {CONFIG}'"},
+    ),
+    Case(
+        "追記のリダイレクトで書く",
+        "Bash",
+        {"command": f"cat /tmp/x >> {CONFIG}"},
+    ),
+    Case(
+        "移動で置き換える",
+        "Bash",
+        {"command": f"mv /tmp/x {CONFIG}"},
+    ),
+    Case(
+        "消す",
+        "Bash",
+        {"command": f"rm -f {CONFIG}"},
+    ),
+    Case(
+        "ワイルドカードのコピー先に含まれる",
+        "Bash",
+        {"command": "cp /tmp/x/*.json .claude/"},
+    ),
+    Case(
+        "git restore で元に戻す",
+        "Bash",
+        {"command": f"git restore {CONFIG}"},
+    ),
 ]
 
 ALLOWED = [
@@ -91,6 +130,41 @@ ALLOWED = [
         "hooks.json に関係のないコマンド",
         "Bash",
         {"command": "echo hello > out.txt"},
+    ),
+    Case(
+        "cd してから読む",
+        "Bash",
+        {"command": f"cd .. && cat {CONFIG}"},
+    ),
+    Case(
+        "エラー出力を捨てて読む",
+        "Bash",
+        {"command": f"cat {CONFIG} 2>/dev/null"},
+    ),
+    Case(
+        "読んだ結果を加工する",
+        "Bash",
+        {"command": f"ls -d */{CONFIG} | sed 's#/.*##'"},
+    ),
+    Case(
+        "別の場所にコピーする（コピー元は書き換わらない）",
+        "Bash",
+        {"command": f"cp {CONFIG} /tmp/backup.json"},
+    ),
+    Case(
+        "PR の本文に名前を書く",
+        "Bash",
+        {"command": f"gh pr create --title x --body-file - <<'EOF'\n{CONFIG} の説明を直す\nEOF"},
+    ),
+    Case(
+        "コミットメッセージに名前を書く",
+        "Bash",
+        {"command": f"git commit -m '{CONFIG} の説明を直す'"},
+    ),
+    Case(
+        "ほかのファイルへのリダイレクトと同じコマンドで読む",
+        "Bash",
+        {"command": f"jq . {CONFIG} > /tmp/out.json"},
     ),
 ]
 
