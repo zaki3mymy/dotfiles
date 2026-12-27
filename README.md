@@ -16,3 +16,18 @@ nix run nixpkgs#home-manager -- switch \
   --flake ~/.config/home-manager#zaki3mymy \
   --extra-experimental-features "nix-command flakes"
 ```
+
+## Claude Code のクラウド環境
+
+クラウド環境のセットアップスクリプトに次のように書くと、`home/dot_claude/` が `~/.claude` に入る。
+引数には、別のリポジトリに書かせたくない非公開のリポジトリの名前を渡す。このリポジトリは公開なので、名前はここに書かない。
+
+```shell
+(
+  set -eu
+  d=$(mktemp -d)
+  git clone -q --depth 1 https://github.com/zaki3mymy/dotfiles "$d"
+  bash "$d/scripts/setup-claude-cloud.sh" <非公開のリポジトリの名前>...
+  rm -rf "$d"
+) || echo "WARN: failed to set up Claude Code from dotfiles" >&2
+```
