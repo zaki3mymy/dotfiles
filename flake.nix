@@ -28,6 +28,7 @@
             # pre-commit の zsh の構文チェックと、Claude Code の hook のテストで使う
             zsh
             python3
+            jq
           ];
           shellHook = ''
             pre-commit install
