@@ -55,7 +55,7 @@ return {
       end,
     })
 
-    -- blame の色を返る
+    -- blame の色を変える
     -- ColorScheme読み込み後に適用する
     local hl_opts = { fg = "#666666", italic = true }
     vim.api.nvim_create_autocmd("ColorScheme", {
