@@ -10,24 +10,30 @@ vim.api.nvim_create_autocmd("VimEnter", {
     vim.keymap.set("i", "<C-f>", "<C-o><C-f>", { noremap = true, desc = "Page down" })
     vim.keymap.set("i", "<C-b>", "<C-o><C-b>", { noremap = true, desc = "Page up" })
 
+    -- normalモードに移る
     vim.keymap.set("i", "jj", "<Esc>", { noremap = true, desc = "Change to normal mode" })
     vim.keymap.set("t", "jj", [[<C-\><C-n>]], { noremap = true, desc = "Change to normal mode" })
     vim.keymap.set("t", "<Esc>", [[<C-\><C-n>]], { noremap = true, desc = "Change to normal mode" })
 
+    -- Ctrl-S 保存
     vim.keymap.set({ "n", "i", "v" }, "<C-s>", "<Cmd>w<CR>", { noremap = true, desc = "Save file" })
 
+    -- buffer
     vim.keymap.set({ "n", "i" }, "<C-l>", "<Cmd>bnext<CR>", { noremap = true, desc = "Move to next buffer" })
     vim.keymap.set({ "n", "i" }, "<C-h>", "<Cmd>bprev<CR>", { noremap = true, desc = "Move to prev buffer" })
     -- https://stackoverflow.com/a/4468491
     vim.keymap.set("n", "<leader>q", "<Cmd>bn<CR><Cmd>bw#<CR>", { noremap = true, desc = "Close current buffer" })
 
+    -- window
     vim.keymap.set("n", "<leader>w", "<C-w>", { noremap = true, desc = "Window action" })
 
     -- 検索時にフォーカスした単語の行を真ん中にする
     vim.keymap.set("n", "n", "nzz", { noremap = true })
     vim.keymap.set("n", "N", "Nzz", { noremap = true })
+    -- 検索ハイライトの解除
     vim.keymap.set("n", "<Esc><Esc>", "<Cmd>noh<CR>", { noremap = true, desc = "No search highlight" })
 
+    -- Redo
     vim.keymap.set("n", "U", "<C-r>", { noremap = true, desc = "Redo" })
 
     -- util

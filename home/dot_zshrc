@@ -15,16 +15,20 @@ source "$HOME/.zsh_prompt"
 export PATH="$PATH:$HOME/.tools"
 export PATH="$PATH:/opt/nvim-linux-x86_64/bin"
 
+# abbr
 source "$HOME/.zsh_abbr" >/dev/null
 
 source "$HOME/.zsh_alias" >/dev/null
 source "$HOME/.zsh_function" >/dev/null
 
+# zoxide
 eval "$(zoxide init zsh --cmd cd)"
 
+# uv
 eval "$(uv generate-shell-completion zsh)"
 export PATH="$HOME/.local/bin:$PATH"
 
+# direnv
 eval "$(direnv hook zsh)"
 
 # WSL
@@ -38,4 +42,5 @@ case ":$PATH:" in
 esac
 # pnpm end
 
+# Go
 export PATH="$(go env GOBIN):$PATH"

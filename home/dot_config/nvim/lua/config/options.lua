@@ -7,6 +7,7 @@ vim.opt.shiftwidth = tabwidth
 vim.opt.autoindent = true
 vim.opt.smartindent = true
 
+-- 行番号
 vim.opt.number = true
 vim.opt.relativenumber = true
 vim.o.numberwidth = 4
@@ -15,6 +16,7 @@ vim.o.numberwidth = 4
 vim.opt.splitright = true
 vim.opt.splitbelow = true
 
+-- クリップボード有効化
 vim.opt.clipboard = "unnamedplus"
 
 -- 検索
@@ -30,6 +32,7 @@ vim.opt.scroll = 5
 -- showcmd（右下のコマンド表示）
 vim.opt.showcmd = true
 
+-- 自動読み込み設定
 vim.opt.autoread = true
 
 -- ステータスラインは表示しない
