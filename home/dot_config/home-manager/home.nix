@@ -9,7 +9,6 @@
   home.homeDirectory = "/home/zaki3mymy";
   home.stateVersion = "25.11";
 
-  # zshを有効化
   programs.zsh = {
     enable = true;
     dotDir = "${config.home.homeDirectory}/.config/zsh"; # chezmoiの設定を活かすためにnix管理の.zshrcはこっちで管理する
@@ -35,7 +34,6 @@
     # run ln -sf /mnt/wslg/runtime-dir/wayland-0.lock "$XDG_RUNTIME_DIR/wayland-0.lock"
   '';
 
-  # デフォルトシェルをzshに
   home.sessionVariables = {
     SHELL = "${pkgs.zsh}/bin/zsh";
     PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH = "${pkgs.chromium}/bin/chromium";

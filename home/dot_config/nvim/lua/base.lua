@@ -1,4 +1,3 @@
--- leader キー
 vim.g.mapleader = " "
 
 -- 前回位置復元

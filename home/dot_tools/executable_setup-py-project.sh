@@ -9,8 +9,6 @@ fi
 
 PROJECT_NAME="$1"
 
-# プロジェクトディレクトリを作成する
-# ディレクトリがすでにある場合は処理終了
 if [ -d "$PROJECT_NAME" ]; then
   echo "Directory $PROJECT_NAME already exists."
   exit 1
@@ -20,10 +18,8 @@ mkdir "$PROJECT_NAME"
 cd "$PROJECT_NAME"
 
 echo "📁: $(pwd)"
-# Python環境の構築
 uv init
 curl https://www.toptal.com/developers/gitignore/api/python,visualstudiocode >.gitignore
-# 不要ファイルの削除
 rm ./*.py
 git add .
 git commit -m "initial commit"
@@ -184,10 +180,8 @@ EOF
 git add .vscode/
 git commit -m "VSCode の設定を追記"
 
-# ソースコードとテストコードのディレクトリを作成
 mkdir -p "src/$PROJECT_NAME" "tests/$PROJECT_NAME"
 
-# dev-tools をマージする
 git switch main
 git merge dev-tools -m "Merge branch 'dev-tools'"
 git branch -d dev-tools

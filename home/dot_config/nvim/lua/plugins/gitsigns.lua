@@ -42,20 +42,18 @@ return {
           gitsigns.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
         end)
         map("n", "<leader>hS", gitsigns.stage_buffer)
-        -- reset
         map("n", "<leader>hr", gitsigns.reset_hunk)
         map("v", "<leader>hr", function()
           gitsigns.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
         end)
         map("n", "<leader>hR", gitsigns.reset_buffer)
 
-        -- Preview
         map("n", "<leader>hp", gitsigns.preview_hunk)
         map("n", "<leader>hi", gitsigns.preview_hunk_inline)
       end,
     })
 
-    -- blame の色を返る
+    -- blame の色を変える
     -- ColorScheme読み込み後に適用する
     local hl_opts = { fg = "#666666", italic = true }
     vim.api.nvim_create_autocmd("ColorScheme", {

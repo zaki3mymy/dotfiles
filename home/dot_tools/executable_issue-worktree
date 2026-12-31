@@ -12,7 +12,6 @@ usage() {
 ISSUE_FILE="$1"
 TEST_CMD="$2"
 
-# リポジトリルートを取得
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 
 # Issueファイルをリポジトリルートからの相対パスに正規化
@@ -45,13 +44,11 @@ else
   git worktree add "$WORKTREE_PATH" -b "$BRANCH"
 fi
 
-# pre-commit のセットアップ
 if [ -f "$REPO_ROOT/.pre-commit-config.yaml" ]; then
   echo "Running pre-commit install in worktree..."
   (cd "$WORKTREE_PATH" && pre-commit install)
 fi
 
-# tmuxセッションの作成（なければ）
 if ! tmux has-session -t claude-code 2>/dev/null; then
   tmux new-session -d -s claude-code
 fi

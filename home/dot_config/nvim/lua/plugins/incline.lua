@@ -1,10 +1,8 @@
 local get_relative_path = function(props)
   local file_path = vim.api.nvim_buf_get_name(props.buf)
   local cwd = vim.fn.getcwd()
-  -- Function to make path relative (simplified)
   local relative_path
   if file_path:find(cwd, 1, true) == 1 then
-    -- If file path starts with cwd, get the relative part
     relative_path = file_path:sub(#cwd + 2) -- +2 to remove leading '/' or '\'
     if relative_path == "" then
       relative_path = "./"
@@ -14,10 +12,9 @@ local get_relative_path = function(props)
     relative_path = vim.fn.expand("%:~") or file_path
   end
 
-  -- You can add icons and other components as desired
-  local filename = vim.fn.fnamemodify(file_path, ":t") -- Get just the filename
+  local filename = vim.fn.fnamemodify(file_path, ":t")
   if relative_path == filename then
-    -- File in current working directory, display just the name or './filename'
+    -- File in current working directory
     relative_path = "./" .. filename
   end
   return relative_path
