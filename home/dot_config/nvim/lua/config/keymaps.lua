@@ -64,7 +64,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
     vim.keymap.set("n", "gb", "<C-o>", { noremap = true, desc = "Jump back" })
     -- 編集
     vim.keymap.set({ "n", "i" }, "<F2>", vim.lsp.buf.rename, { noremap = true, desc = "Rename symbol" })
-    vim.keymap.set({ "n", "i" }, "<F2>", vim.lsp.buf.rename, { noremap = true, desc = "Rename symbol" })
     vim.keymap.set("n", "gf", vim.lsp.buf.format, { noremap = true, desc = "Format buffer" })
     vim.keymap.set({ "n", "i" }, "<A-S-f>", vim.lsp.buf.format, { noremap = true, desc = "Format buffer" })
     vim.keymap.set({ "n", "v" }, "<leader>ca", vim.lsp.buf.code_action, { desc = "Code action" })
